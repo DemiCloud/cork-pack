@@ -1,4 +1,4 @@
-// Package namemap implements the dospe long-name map, specification
+// Package namemap implements the cork long-name map, specification
 // version 1 (docs/longnames.md): 8.3 validation, hashed short names,
 // the NAMES.MAP file format, and directory packing.
 package namemap
@@ -192,7 +192,7 @@ func (m *Map) Short(long string) (string, bool) {
 }
 
 // header is the first line of a NAMES.MAP file.
-const header = "DOSPE-NAMES 1"
+const header = "CORK-NAMES 1"
 
 // WriteTo writes the map to w in the NAMES.MAP format: the header
 // line, then one line per entry, <short path><TAB><long path>, lines
@@ -219,7 +219,7 @@ func Read(r io.Reader) (*Map, error) {
 		lines[i] = strings.TrimSuffix(lines[i], "\r")
 	}
 	if len(lines) == 0 || lines[0] != header {
-		return nil, errors.New("namemap: missing header DOSPE-NAMES 1")
+		return nil, errors.New("namemap: missing header CORK-NAMES 1")
 	}
 	m := NewMap()
 	for _, line := range lines[1:] {
@@ -237,7 +237,7 @@ func Read(r io.Reader) (*Map, error) {
 
 // Pack copies the tree at srcDir to dstDir, renaming every component
 // (directories and files) that is not a valid 8.3 name to its hashed
-// short name and upper-casing valid ones, and writes DOSPE/NAMES.MAP
+// short name and upper-casing valid ones, and writes CORK/NAMES.MAP
 // in dstDir. dstDir must not exist or must be empty.
 func Pack(srcDir, dstDir string) (*Map, error) {
 	if fi, err := os.Stat(dstDir); err == nil {
@@ -343,11 +343,11 @@ func Pack(srcDir, dstDir string) (*Map, error) {
 		return nil, err
 	}
 
-	dospeDir := filepath.Join(dstDir, "DOSPE")
-	if err := os.MkdirAll(dospeDir, 0o755); err != nil {
+	corkDir := filepath.Join(dstDir, "CORK")
+	if err := os.MkdirAll(corkDir, 0o755); err != nil {
 		return nil, err
 	}
-	f, err := os.Create(filepath.Join(dospeDir, "NAMES.MAP"))
+	f, err := os.Create(filepath.Join(corkDir, "NAMES.MAP"))
 	if err != nil {
 		return nil, err
 	}

@@ -122,7 +122,7 @@ func TestMapRoundTrip(t *testing.T) {
 }
 
 func TestReadRejectsBadHeader(t *testing.T) {
-	if _, err := Read(strings.NewReader("DOSPE-NAMES 2\r\n")); err == nil {
+	if _, err := Read(strings.NewReader("CORK-NAMES 2\r\n")); err == nil {
 		t.Fatal("want error for wrong header")
 	}
 	if _, err := Read(strings.NewReader("")); err == nil {
@@ -178,12 +178,12 @@ func TestPack(t *testing.T) {
 	}
 
 	// The map file exists and its lines resolve both ways.
-	data, err := os.ReadFile(filepath.Join(dst, "DOSPE", "NAMES.MAP"))
+	data, err := os.ReadFile(filepath.Join(dst, "CORK", "NAMES.MAP"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimRight(string(data), "\r\n"), "\r\n")
-	if lines[0] != "DOSPE-NAMES 1" {
+	if lines[0] != "CORK-NAMES 1" {
 		t.Fatalf("bad header: %q", lines[0])
 	}
 	if len(lines) != 4 {
