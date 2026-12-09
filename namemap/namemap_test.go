@@ -230,3 +230,18 @@ func TestPackRefusesNonEmptyDst(t *testing.T) {
 		t.Fatal("want error for non-empty destination")
 	}
 }
+
+func TestPackRejectsCaseCollision(t *testing.T) {
+	for _, names := range [][2]string{
+		{"Save.dat", "SAVE.DAT"},
+		{"Saved Games", "saved games"},
+	} {
+		src := t.TempDir()
+		writeFile(t, filepath.Join(src, names[0]), "a")
+		writeFile(t, filepath.Join(src, names[1]), "b")
+		_, err := Pack(src, filepath.Join(t.TempDir(), "out"))
+		if err == nil || !strings.Contains(err.Error(), "differ only in case") {
+			t.Errorf("%v: err = %v, want case-collision error", names, err)
+		}
+	}
+}

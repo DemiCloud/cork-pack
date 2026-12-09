@@ -240,7 +240,8 @@ func Read(r io.Reader) (*Map, error) {
 // Pack copies the tree at srcDir to dstDir, renaming every component
 // (directories and files) that is not a valid 8.3 name to its hashed
 // short name and upper-casing valid ones, and writes CORK/NAMES.MAP
-// in dstDir. dstDir must not exist or must be empty.
+// in dstDir. dstDir must not exist or must be empty. It fails if two
+// siblings differ only in case (ASCII).
 func Pack(srcDir, dstDir string) (*Map, error) {
 	if fi, err := os.Stat(dstDir); err == nil {
 		if !fi.IsDir() {
@@ -263,6 +264,7 @@ func Pack(srcDir, dstDir string) (*Map, error) {
 	m := NewMap()
 	shortDirOf := map[string]string{"": ""}          // long dir path -> short dir path
 	namesInDir := map[string]map[string]bool{"": {}} // short dir path -> short names in it
+	foldedInDir := map[string]string{}               // long dir path + `\` + upper name -> name seen
 
 	// dstPath joins the `\`-separated short path to dstDir using the
 	// host path separator.
@@ -288,6 +290,14 @@ func Pack(srcDir, dstDir string) (*Map, error) {
 		if i := strings.LastIndexByte(longRel, '\\'); i >= 0 {
 			parentLong = longRel[:i]
 		}
+		// Windows 98 names are case-insensitive: two siblings that differ
+		// only in case cannot both exist there, and the map could not
+		// tell them apart.
+		foldKey := parentLong + `\` + upperASCII(name)
+		if prev, dup := foldedInDir[foldKey]; dup {
+			return fmt.Errorf("pack: %q and %q in %q differ only in case", prev, name, "\\"+parentLong)
+		}
+		foldedInDir[foldKey] = name
 		parentShort := shortDirOf[parentLong]
 		dirNames := namesInDir[parentShort]
 		taken := func(s string) bool { return dirNames[upperASCII(s)] }
