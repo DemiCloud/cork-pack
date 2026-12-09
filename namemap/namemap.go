@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+
 // Package namemap implements the cork long-name map, specification
 // version 1 (docs/longnames.md): 8.3 validation, hashed short names,
 // the NAMES.MAP file format, and directory packing.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+
 // Command cork-pack packs a directory tree for cork: it renames
 // every non-8.3 component to its hashed short name and writes
 // CORK/NAMES.MAP.
@@ -7,7 +9,7 @@ import (
 	"fmt"
 	"os"
 
-	"cork-pack/namemap"
+	"github.com/DemiCloud/cork-pack/namemap"
 )
 
 func main() {
