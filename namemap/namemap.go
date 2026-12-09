@@ -242,6 +242,7 @@ func Read(r io.Reader) (*Map, error) {
 // children, or let Add name them: every missing parent is added first.
 type Namer struct {
 	m          *Map
+	shortOf    map[string]string          // long path -> short path, every path named
 	shortDirOf map[string]string          // long dir path -> short dir path
 	namesInDir map[string]map[string]bool // short dir path -> short names in it
 }
@@ -250,6 +251,7 @@ type Namer struct {
 func NewNamer() *Namer {
 	return &Namer{
 		m:          NewMap(),
+		shortOf:    map[string]string{},
 		shortDirOf: map[string]string{"": ""},
 		namesInDir: map[string]map[string]bool{"": {}},
 	}
@@ -267,7 +269,7 @@ func (n *Namer) Add(longRel string, isDir bool) string {
 	if i := strings.LastIndexByte(longRel, '\\'); i >= 0 {
 		parentLong, name = longRel[:i], longRel[i+1:]
 	}
-	if s, ok := n.shortDirOf[longRel]; ok {
+	if s, ok := n.shortOf[longRel]; ok {
 		return s
 	}
 	parentShort, ok := n.shortDirOf[parentLong]
@@ -293,6 +295,7 @@ func (n *Namer) Add(longRel string, isDir bool) string {
 	if short != upper {
 		n.m.Add(shortPath, longRel)
 	}
+	n.shortOf[longRel] = shortPath
 	if isDir {
 		n.shortDirOf[longRel] = shortPath
 		n.namesInDir[shortPath] = map[string]bool{}
