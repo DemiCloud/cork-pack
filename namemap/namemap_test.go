@@ -245,3 +245,31 @@ func TestPackRejectsCaseCollision(t *testing.T) {
 		}
 	}
 }
+
+func TestNamerAndLongPath(t *testing.T) {
+	n := NewNamer()
+	paths := []string{`Saved Games\Slot 1.sav`, `Saved Games\ok.txt`, `readme.txt`, `Data\LONGFILENAME.DAT`}
+	short := map[string]string{}
+	for _, p := range paths {
+		short[p] = n.Add(p, false)
+	}
+	m := n.Map()
+	if short[`readme.txt`] != "README.TXT" {
+		t.Errorf("valid name: got %q", short[`readme.txt`])
+	}
+	dir := strings.Split(short[`Saved Games\Slot 1.sav`], `\`)[0]
+	if !Valid83(dir) || short[`Saved Games\ok.txt`] != dir+`\OK.TXT` {
+		t.Errorf("parent not shared: %q, %q", short[`Saved Games\Slot 1.sav`], short[`Saved Games\ok.txt`])
+	}
+	if got := n.Add(`Saved Games\Slot 1.sav`, false); got != short[`Saved Games\Slot 1.sav`] {
+		t.Errorf("not stable: %q", got)
+	}
+	for _, p := range paths {
+		if got := m.LongPath(short[p]); !strings.EqualFold(got, p) {
+			t.Errorf("LongPath(%q) = %q, want %q", short[p], got, p)
+		}
+	}
+	if got := m.LongPath(`NOPE\X.TXT`); got != `NOPE\X.TXT` {
+		t.Errorf("unmapped path changed: %q", got)
+	}
+}

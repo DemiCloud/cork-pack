@@ -237,6 +237,82 @@ func Read(r io.Reader) (*Map, error) {
 	return m, nil
 }
 
+// Namer assigns short names to long relative paths, one at a time, as
+// Pack does. Paths use `\` and are relative to C:\. Add parents before
+// children, or let Add name them: every missing parent is added first.
+type Namer struct {
+	m          *Map
+	shortDirOf map[string]string          // long dir path -> short dir path
+	namesInDir map[string]map[string]bool // short dir path -> short names in it
+}
+
+// NewNamer returns a Namer with nothing named.
+func NewNamer() *Namer {
+	return &Namer{
+		m:          NewMap(),
+		shortDirOf: map[string]string{"": ""},
+		namesInDir: map[string]map[string]bool{"": {}},
+	}
+}
+
+// Map is the map of everything named so far, in the order it was named.
+func (n *Namer) Map() *Map { return n.m }
+
+// Add names the component longRel (a long relative path), and any parent
+// not yet named, and returns its short path. isDir says whether longRel
+// holds other paths; it must be the same each time a path is added. The
+// same path added twice gets the same short path.
+func (n *Namer) Add(longRel string, isDir bool) string {
+	parentLong, name := "", longRel
+	if i := strings.LastIndexByte(longRel, '\\'); i >= 0 {
+		parentLong, name = longRel[:i], longRel[i+1:]
+	}
+	if s, ok := n.shortDirOf[longRel]; ok {
+		return s
+	}
+	parentShort, ok := n.shortDirOf[parentLong]
+	if !ok {
+		parentShort = n.Add(parentLong, true)
+	}
+	dirNames := n.namesInDir[parentShort]
+	taken := func(s string) bool { return dirNames[upperASCII(s)] }
+
+	upper := upperASCII(name)
+	var short string
+	if Valid83(name) && !taken(upper) {
+		short = upper
+	} else {
+		short = hashedShortName(parentLong, name, taken)
+	}
+	dirNames[short] = true
+
+	shortPath := short
+	if parentShort != "" {
+		shortPath = parentShort + `\` + short
+	}
+	if short != upper {
+		n.m.Add(shortPath, longRel)
+	}
+	if isDir {
+		n.shortDirOf[longRel] = shortPath
+		n.namesInDir[shortPath] = map[string]bool{}
+	}
+	return shortPath
+}
+
+// LongPath returns the long path of the short path p: the longest
+// prefix of p the map lists is replaced by its long path, case-
+// insensitively; components after it are valid 8.3 names and stay.
+func (m *Map) LongPath(p string) string {
+	parts := strings.Split(p, `\`)
+	for k := len(parts); k >= 1; k-- {
+		if long, ok := m.Long(strings.Join(parts[:k], `\`)); ok {
+			return strings.Join(append([]string{long}, parts[k:]...), `\`)
+		}
+	}
+	return p
+}
+
 // Pack copies the tree at srcDir to dstDir, renaming every component
 // (directories and files) that is not a valid 8.3 name to its hashed
 // short name and upper-casing valid ones, and writes CORK/NAMES.MAP
@@ -261,10 +337,8 @@ func Pack(srcDir, dstDir string) (*Map, error) {
 		return nil, err
 	}
 
-	m := NewMap()
-	shortDirOf := map[string]string{"": ""}          // long dir path -> short dir path
-	namesInDir := map[string]map[string]bool{"": {}} // short dir path -> short names in it
-	foldedInDir := map[string]string{}               // long dir path + `\` + upper name -> name seen
+	nm := NewNamer()
+	foldedInDir := map[string]string{} // long dir path + `\` + upper name -> name seen
 
 	// dstPath joins the `\`-separated short path to dstDir using the
 	// host path separator.
@@ -298,37 +372,12 @@ func Pack(srcDir, dstDir string) (*Map, error) {
 			return fmt.Errorf("pack: %q and %q in %q differ only in case", prev, name, "\\"+parentLong)
 		}
 		foldedInDir[foldKey] = name
-		parentShort := shortDirOf[parentLong]
-		dirNames := namesInDir[parentShort]
-		taken := func(s string) bool { return dirNames[upperASCII(s)] }
-
-		upper := upperASCII(name)
-		var short string
-		if Valid83(name) && !taken(upper) {
-			short = upper
-		} else {
-			short = hashedShortName(parentLong, name, taken)
-		}
-		dirNames[short] = true
-
-		shortPath := short
-		if parentShort != "" {
-			shortPath = parentShort + `\` + short
-		}
-		if short != upper {
-			longPath := name
-			if parentLong != "" {
-				longPath = parentLong + `\` + name
-			}
-			m.Add(shortPath, longPath)
-		}
+		shortPath := nm.Add(longRel, info.IsDir())
 
 		if info.IsDir() {
 			if err := os.MkdirAll(dstPath(shortPath), 0o755); err != nil {
 				return err
 			}
-			shortDirOf[longRel] = shortPath
-			namesInDir[shortPath] = map[string]bool{}
 			return nil
 		}
 		if err := os.MkdirAll(filepath.Dir(dstPath(shortPath)), 0o755); err != nil {
@@ -363,12 +412,12 @@ func Pack(srcDir, dstDir string) (*Map, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := m.WriteTo(f); err != nil {
+	if _, err := nm.Map().WriteTo(f); err != nil {
 		f.Close()
 		return nil, err
 	}
 	if err := f.Close(); err != nil {
 		return nil, err
 	}
-	return m, nil
+	return nm.Map(), nil
 }
